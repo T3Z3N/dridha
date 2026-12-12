@@ -14,6 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Job name is a required status check in the protect-main ruleset: keep it stable.
   ui:
     name: "@dridha/ui (Node ${{ matrix.node }})"
     runs-on: ubuntu-latest
@@ -23,9 +24,6 @@ jobs:
       matrix:
         # Vitest 5 supports Node ^22.12.0 || ^24.0.0 || >=26.0.0
         node: [22, 24, 26]
-    defaults:
-      run:
-        working-directory: packages/ui
     steps:
       # Actions are pinned to full commit SHAs (supply-chain safety); the comment shows the release.
       - name: Check out
@@ -33,24 +31,61 @@ jobs:
         with:
           persist-credentials: false
 
+      # Reads the pnpm version from "packageManager" in package.json.
+      # Corepack isn't bundled with Node 25+, so it isn't used here.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+
       - name: Set up Node ${{ matrix.node }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
-          cache: npm
-          cache-dependency-path: packages/ui/package-lock.json
 
       - name: Install
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Type check
-        run: npm run typecheck
+        run: pnpm typecheck
 
       - name: Test
-        run: npm test
+        run: pnpm test
 
       - name: Build
-        run: npm run build
+        run: pnpm build
+
+      - name: API report is up to date
+        run: pnpm api:check
 
       - name: Check package contents
-        run: npm pack --dry-run
+        run: pnpm pack:check
+
+  e2e:
+    name: "e2e (Chromium, Firefox, WebKit)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+
+      - name: Set up Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install browsers
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
+
+      - name: Run e2e tests
+        run: pnpm e2e

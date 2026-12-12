@@ -7,7 +7,7 @@
  */
 
 /** Version of this placeholder build. Kept in sync with package.json by a unit test. */
-export const VERSION = '0.0.2';
+export const VERSION: string = '0.0.2';
 
 /** True while this package is a name-reservation placeholder. */
 export const PLACEHOLDER = true;

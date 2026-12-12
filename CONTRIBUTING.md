@@ -20,12 +20,17 @@ Dridha is licensed under the [Apache License 2.0](LICENSE). By contributing, you
 
 ## Development
 
-Each package lives in `packages/`. For a package:
+Requirements: Node.js 22.12 or newer, and pnpm (the version is pinned in `package.json` under `packageManager`). On Node 24 you can run `corepack enable pnpm`. Corepack isn't bundled with Node 25 and later, so install pnpm another way there (for example `npm install -g pnpm`).
 
 ```bash
-cd packages/ui
-npm install
-npm test
+pnpm install          # install all workspace packages
+pnpm typecheck        # strict type check
+pnpm test             # unit tests
+pnpm build            # build every package
+pnpm api:check        # fails if a package's public API changed without an updated report
+pnpm e2e              # browser tests (Chromium, Firefox, WebKit); run `pnpm exec playwright install` once first
 ```
 
-Every change needs unit tests covering the main path, edge cases and error cases.
+- Every change needs unit tests covering the main path, edge cases and error cases. Changes visible in a browser also need Playwright tests in `e2e/`.
+- If you change a package's public API on purpose, run `pnpm api:update` and commit the updated `etc/*.api.md` report so reviewers can see the API change.
+- If you change a published package, add a changeset with `pnpm changeset` (see `.changeset/README.md`).
