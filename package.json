@@ -11,14 +11,15 @@
   "scripts": {
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck && tsc -p e2e/tsconfig.json",
-    "test": "pnpm -r test && node --test e2e/server.test.mjs",
+    "test": "pnpm -r test && node --test e2e/server.test.mjs scripts/check-rfcs.test.mjs",
     "api:check": "pnpm -r api:check",
     "api:update": "pnpm -r api:update",
     "pack:check": "pnpm -r pack:check",
     "e2e": "pnpm -r build && playwright test",
     "changeset": "changeset",
     "version-packages": "changeset version",
-    "release": "pnpm -r build && changeset publish"
+    "release": "pnpm -r build && changeset publish",
+    "rfcs:check": "node scripts/check-rfcs.mjs"
   },
   "devDependencies": {
     "@changesets/cli": "~3.1.0",

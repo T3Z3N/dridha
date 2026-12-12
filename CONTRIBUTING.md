@@ -33,4 +33,5 @@ pnpm e2e              # browser tests (Chromium, Firefox, WebKit); run `pnpm exe
 
 - Every change needs unit tests covering the main path, edge cases and error cases. Changes visible in a browser also need Playwright tests in `e2e/`.
 - If you change a package's public API on purpose, run `pnpm api:update` and commit the updated `etc/*.api.md` report so reviewers can see the API change.
+- Design changes start as an RFC in `spec/rfcs/` (see its README). `pnpm rfcs:check` validates RFC files.
 - If you change a published package, add a changeset with `pnpm changeset` (see `.changeset/README.md`).
