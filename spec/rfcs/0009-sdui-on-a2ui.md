@@ -22,7 +22,7 @@ All facts about A2UI in this RFC were checked against the local checkout of the 
 
 ### 1. Protocol baseline
 
-- **A2UI v1.0** payloads are the contract. v0.9 and v0.9.1 payloads are accepted for as long as `@a2ui/web_core` accepts them. v0.8 is outside the contract.
+- **A2UI v1.0** payloads are the contract. v0.9 and v0.9.1 payloads are accepted for as long as `@a2ui/web_core` accepts them (0.18.0 lists `v0.8`, `v0.9`, `v0.9.1` and `1.0` in `src/spec_versions.ts`). v0.8 is outside the contract even though `@a2ui/web_core` still parses it, because A2UI marks it deprecated.
 - A future A2UI major version is added alongside v1.0, never in place of it (RFC 0001).
 - `@dridha/ui` (the core) has no dependency on A2UI. Only `@dridha/schema` and `@dridha/a2ui` do.
 
@@ -34,7 +34,7 @@ Each Dridha component that should be available to servers and agents has a manif
 - **`catalogId`** is an identifier string, not a URL that must resolve (the spec says so explicitly). Dridha requires it to be set in `dridha.config.ts`; there is no default, so two apps never collide by accident.
 - **Component schemas** come from the manifest's inputs (types, defaults, required), models (two-way properties), outputs (actions) and slots (children).
 - **`instructions`** come from the manifest's description and usage notes, for LLM prompts.
-- **One catalog per app, including the basics.** A2UI resolves each component and function against one catalog (the surface's `catalogId`, or a per-component `@catalogId`), with no automatic fallback between catalogs. So the generated app catalog **includes** the Basic Catalog's component and function definitions it uses, copied unchanged under their own names, next to the app's components and Dridha's functions. A surface built for the app then needs only the app's `catalogId`. Payloads that use the Basic Catalog's own `catalogId` still render, because `@dridha/a2ui` registers the Basic Catalog too.
+- **One catalog per app, including the basics.** A2UI resolves each component and function against one catalog (the surface's `catalogId`, or a per-component `@catalogId`), with no automatic fallback between catalogs (`a2ui_protocol.md`, "Mixable catalogs and component resolution logic"). A2UI also requires catalogs to be freestanding apart from `common_types` (`tools/build_catalog/README.md`). So the generated app catalog **includes** the Basic Catalog's component and function definitions it uses, copied unchanged under their own names, next to the app's components and Dridha's functions. This is the same approach as A2UI's own `tools/build_catalog/assemble_catalog.py`, which inlines Basic Catalog components into a merged catalog. A surface built for the app then needs only the app's `catalogId`. Payloads that use the Basic Catalog's own `catalogId` still render, because `@dridha/a2ui` registers the Basic Catalog too.
 
 ### 3. `catalogName` rules
 
@@ -43,7 +43,7 @@ A2UI requires component names, function names and property names to be Unicode i
 - Every manifest declares a permanent `catalogName`, in PascalCase (`UserCard`), separate from its selector.
 - `catalogName` must match the UAX #31 pattern and must be unique in the catalog. Both are checked at build time (`DR0901`, `DR0902`).
 - `Surface` is reserved by A2UI for the surface container (`a2ui_protocol.md` section "Reserved Component Names"), so it can't be a `catalogName` (`DR0903`).
-- Property names are the input names (already valid JavaScript identifiers; checked against the same pattern).
+- Property names are the input names, checked against the same pattern. Most JavaScript identifiers pass, but `$` isn't allowed by UAX #31, so an input named like `$value` can't be in a catalog (`DR0901`).
 - A `catalogName` is part of the contract for that catalog: it can't be renamed or removed, only deprecated (section 7).
 
 ### 4. Conditional visibility and comparison functions
@@ -92,6 +92,7 @@ return surface('home', appCatalog)
 
 - Output is a single `createSurface` message carrying `components` and `dataModel` (A2UI v1.0 allows both in one message).
 - IDs: the root gets `"root"`; other nodes get deterministic IDs from their tree position, or an explicit `id`. `flatten({ prefix })` namespaces a fragment's IDs so fragments can be combined.
+- A2UI requires component IDs to be UAX #31 identifiers too (`user_card` is valid, `user-card` and `1st_item` aren't). Generated IDs use the form `n_0_2` (tree path), and explicit IDs and `prefix` values are checked against the pattern (`DR0904`).
 - Builders validate props against the catalog types at compile time (TypeScript) and at runtime (dev mode).
 - `call(name, args, { catalogId })` sets a function call's own `catalogId` when it must resolve against a different catalog than the surface's.
 - Validation uses `@a2ui/web_core`; Dridha doesn't fork it. Errors use A2UI's standard codes so LLM generate-validate-retry loops work unchanged.
@@ -151,7 +152,7 @@ Catalog additions: properties `visible`, `disabled`; functions `eq`, `ne`, `lt`,
 3. S3: `visible: false` renders nothing and takes no layout space.
 4. S4: Comparison functions follow section 4 exactly, including `false` for mixed types.
 5. S5: A payload with unknown extension keys renders without error.
-6. S6: Builder output for the same input is byte-identical across runs.
+6. S6: Builder output for the same input is byte-identical across runs, and every generated component ID matches the UAX #31 pattern.
 7. S7: Golden payloads for a published catalog keep rendering identically in later releases.
 8. S8: A deprecated catalog item keeps rendering.
 9. S9: A surface built for the app catalog renders Basic Catalog components without a separate `@catalogId`.
