@@ -14,6 +14,15 @@
   ],
   "license": "Apache-2.0",
   "author": "Tezendra Dahal",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/T3Z3N/dridha.git",
+    "directory": "packages/ui"
+  },
+  "homepage": "https://github.com/T3Z3N/dridha/tree/main/packages/ui#readme",
+  "bugs": {
+    "url": "https://github.com/T3Z3N/dridha/issues"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

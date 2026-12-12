@@ -23,6 +23,20 @@ describe('package manifest', () => {
   it('is licensed Apache-2.0 (SPDX identifier)', () => {
     expect(pkg.license).toBe('Apache-2.0');
   });
+
+  it('points npm at the GitHub monorepo and this package folder', () => {
+    expect(pkg.repository).toEqual({
+      type: 'git',
+      url: 'git+https://github.com/T3Z3N/dridha.git',
+      directory: 'packages/ui',
+    });
+    expect(pkg.homepage).toBe('https://github.com/T3Z3N/dridha/tree/main/packages/ui#readme');
+    expect(pkg.bugs.url).toBe('https://github.com/T3Z3N/dridha/issues');
+  });
+
+  it('repository directory exists relative to the repo root', () => {
+    expect(existsSync(`${root}../../${pkg.repository.directory}/package.json`)).toBe(true);
+  });
 });
 
 describe('license files', () => {
