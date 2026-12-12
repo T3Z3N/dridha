@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>@dridha/ui smoke test</title>
+  </head>
+  <body>
+    <main id="out">loading</main>
+    <script type="module">
+      import * as ui from '/ui/index.js';
+      const info = ui.info();
+      window.__dridha = { exports: Object.keys(ui).sort(), info, frozen: Object.isFrozen(info) };
+      document.getElementById('out').textContent = info.message;
+      document.body.dataset.ready = 'true';
+    </script>
+  </body>
+</html>
