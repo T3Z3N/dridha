@@ -6,6 +6,22 @@ import pkg from '../package.json' with { type: 'json' };
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
+// Run pnpm the same way the test runner was started (corepack locally, pnpm/action-setup in CI).
+const execPath = process.env['npm_execpath'] ?? '';
+const pnpm = /pnpm/.test(execPath)
+  ? /\.c?js$/.test(execPath)
+    ? `"${process.execPath}" "${execPath}"`
+    : `"${execPath}"`
+  : 'pnpm';
+
+interface PackResult {
+  files: { path: string }[];
+  manifest: Record<string, unknown> & {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
+}
+
 describe('package manifest', () => {
   it('is published under the @dridha scope with public access', () => {
     expect(pkg.name).toBe('@dridha/ui');
@@ -65,17 +81,33 @@ describe('license files', () => {
   });
 });
 
-describe('packed tarball', () => {
+describe('packed tarball (as pnpm publishes it)', () => {
   let files: string[] = [];
+  let manifest: PackResult['manifest'];
 
   beforeAll(() => {
-    execSync('npm run build', { cwd: root, stdio: 'ignore' });
-    const out = execSync('npm pack --dry-run --json --ignore-scripts', { cwd: root, encoding: 'utf8' });
-    files = (JSON.parse(out)[0].files as { path: string }[]).map((f) => f.path).sort();
+    execSync(`${pnpm} run build`, { cwd: root, stdio: 'ignore' });
+    const out = execSync(`${pnpm} pack --dry-run --json`, { cwd: root, encoding: 'utf8' });
+    // pnpm prints lifecycle output before the JSON result; parse from the first '{' at line start.
+    const json = out.slice(out.search(/^\{/m));
+    const result = JSON.parse(json) as PackResult;
+    files = result.files.map((f) => f.path).sort();
+    manifest = result.manifest;
   }, 60_000);
 
   it('contains the built entry, types, README, LICENSE, NOTICE and package.json', () => {
     expect(files).toEqual(['LICENSE', 'NOTICE', 'README.md', 'dist/index.d.ts', 'dist/index.js', 'package.json']);
+  });
+
+  it('published manifest has no workspace or catalog protocols left in it', () => {
+    const specs = [
+      ...Object.values(manifest.dependencies ?? {}),
+      ...Object.values(manifest.devDependencies ?? {}),
+    ];
+    expect(specs.length).toBeGreaterThan(0);
+    for (const spec of specs) {
+      expect(spec).not.toMatch(/^(catalog|workspace):/);
+    }
   });
 
   it('does not ship sources or tests', () => {
