@@ -23,6 +23,9 @@ Template syntax is part of the contract (RFC 0001), so every rule here is perman
 - Templates are parsed by Dridha's own parser, following the WHATWG HTML tokenizer rules for elements, attributes, character references and void elements.
 - Attribute names keep their case (`[ariaLabel]`, `(valueChange)`), unlike plain HTML.
 - **Self-closing tags** are allowed only on Dridha components and `<dr-slot>` elements: `<dr-icon name="x" />` is expanded to `<dr-icon name="x"></dr-icon>`. A self-closing native non-void element (`<div />`, `<span />`) is compile error `DR0401`. Emitted DOM and SSR HTML always use end tags.
+- **Foreign content:** inside `<svg>` and `<math>`, self-closing tags are allowed (`<path d="…" />`), because HTML gives the trailing slash its XML meaning there.
+- `<script>` and `<style>` elements are not allowed in templates (`DR0408`). Scripts belong in `setup()`, styles in the component's `styles`.
+- `{{ }}` is only allowed in text content. Inside an attribute value (`title="{{ x }}"`) it is compile error `DR0409`; use `[title]="x"` or `[attr.title]`.
 - **Whitespace:** text nodes containing only whitespace between two tags are removed; other runs of whitespace collapse to one space. Inside `<pre>` and `<textarea>`, and in elements marked `dr-preserve-whitespace`, whitespace is kept exactly.
 - **Literal `{{` and `@`:** write `&#123;&#123;` and `&#64;`.
 - HTML comments are removed from output.
@@ -57,8 +60,11 @@ Template expressions are a subset of JavaScript:
 **Security rules for bindings** (compile errors where static, runtime errors where dynamic):
 
 - `[innerHTML]`, `[outerHTML]`, `[srcdoc]` and any `on*` property or attribute can't be bound (`DR0403`). Use `[html]` (section 7).
-- URL-valued targets (`href`, `src`, `action`, `formaction`, `xlink:href`, `poster`, `cite`) reject `javascript:`, `vbscript:` and `data:` URLs at runtime, except `data:image/*` on `<img src>`. A rejected URL renders as `about:blank#blocked` and logs `DR0404`. A `TrustedUrl` from `trustUrl()` skips the check.
-- `[style.*]` bindings set one property through the CSSOM, never a style string.
+- A URL that fails the check below renders as `about:blank#blocked` and logs `DR0404`.
+- `[style.*]` bindings set one property through the CSSOM, never a style string. `[attr.style]` and `[style]` (whole style strings) are compile error `DR0403`.
+- URL checking parses the value with the WHATWG URL parser (relative values against the document base), then **allows only** `https:`, `http:`, `mailto:` and `tel:`, plus relative URLs. Everything else is rejected, including `javascript:`, `data:` and `blob:`, whatever whitespace, control characters or case is used to disguise them. Exception: `data:image/png`, `data:image/jpeg`, `data:image/gif` and `data:image/webp` on `<img src>` (not `data:image/svg+xml`, which can contain script).
+- The URL rule covers every URL-valued target: `href`, `src`, `srcset` (each candidate checked), `action`, `formaction`, `data` (on `<object>`), `poster`, `cite`, `background`, `xlink:href` and `ping`.
+- `bypassUrlCheck(url)` returns a `TrustedUrl` that skips the scheme check. The name says what it does: it's for URLs the app itself constructed, never for user or agent input.
 
 ### 4. Two-way binding
 
@@ -112,7 +118,9 @@ Template expressions are a subset of JavaScript:
 
 ### 7. Raw HTML
 
-- `[html]="content"` on any element replaces its children with `content`. `content` must be a `TrustedHtml`; a `string` is a type error and a runtime error (`DR0407`).
+- `[html]="content"` replaces an element's children with `content`. `content` must be a `TrustedHtml`; a `string` is a type error and a runtime error (`DR0407`).
+- `[html]` is only allowed on ordinary HTML elements. On `<script>`, `<style>`, `<textarea>`, `<title>`, `<template>`, `<iframe>`, `<noscript>` and any element inside `<svg>` or `<math>` it is compile error `DR0403`, because sanitized nodes could change meaning in those parsing contexts.
+- `TrustedHtml` can't be forged: it's branded with a module-private symbol, and the runtime checks every value against an internal registry of values it created. A plain object shaped like `TrustedHtml` fails the check (`DR0407`).
 - `TrustedHtml` values come only from `trustHtml(raw, policy?)`, which sanitizes with `@dridha/sanitize` by default (RFC for the sanitizer is part of E0.6), or from `renderMarkdown()`.
 - Sanitized content is inserted as nodes, never assigned through `innerHTML`.
 
@@ -147,9 +155,11 @@ From `@dridha/ui`:
 
 ```ts
 function trustHtml(raw: string, policy?: SanitizePolicy): TrustedHtml;
-function trustUrl(url: string): TrustedUrl;
-interface TrustedHtml { readonly __brand: 'TrustedHtml' }   // @dridhaImplements
-interface TrustedUrl { readonly __brand: 'TrustedUrl' }     // @dridhaImplements
+function bypassUrlCheck(url: string): TrustedUrl;
+declare const trustedHtml: unique symbol;
+declare const trustedUrl: unique symbol;
+interface TrustedHtml { readonly [trustedHtml]: true }   // @dridhaImplements (only Dridha can create one)
+interface TrustedUrl { readonly [trustedUrl]: true }     // @dridhaImplements
 ```
 
 `SanitizePolicy` and `renderMarkdown()` are defined by the sanitizer RFC (E0.6).
@@ -163,10 +173,11 @@ interface TrustedUrl { readonly __brand: 'TrustedUrl' }     // @dridhaImplements
 5. T5: Event handlers run synchronously inside the native event.
 6. T6: `[(x)]` on a non-writable target is a compile error.
 7. T7: `@for` with a duplicate track key throws `DR0406` in dev mode; reordering preserves item DOM nodes.
-8. T8: `javascript:` URLs in URL-valued bindings never reach the DOM.
-9. T9: `[html]` with a plain string fails to type-check and throws at runtime.
-10. T10: The DOM and SSR backends produce the same document for every template feature (checked with a golden suite).
+8. T8: Only allowed URL schemes reach the DOM, including disguised forms (`java\tscript:`, ` JAVASCRIPT:`, entity-encoded) and every `srcset` candidate.
+9. T9: `[html]` with a plain string, or with a forged object, fails to type-check and throws at runtime.
+10. T10: The DOM and SSR backends produce the same document for every template feature, after removing Dridha's hydration markers (checked with a golden suite).
 11. T11: Whitespace handling is identical on server and client.
+12. T12: Self-closing tags inside `<svg>` and `<math>` compile; `<script>`, `<style>` and `{{ }}` in attributes don't.
 
 ## Alternatives considered
 

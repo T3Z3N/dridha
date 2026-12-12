@@ -42,7 +42,8 @@ A change to the public surface is **allowed** only if every consumer that type-c
 
 | Change | Allowed? |
 |---|---|
-| New export, new optional parameter, new optional option key | Yes |
+| New export, new optional option key | Yes |
+| New optional parameter | Yes, with care (see below) |
 | Widening a **parameter** type (accept more) | Yes |
 | Narrowing a **return** type (promise more) | Yes |
 | Removing or renaming an export, parameter or option | No |
@@ -51,7 +52,9 @@ A change to the public surface is **allowed** only if every consumer that type-c
 | Adding a required member to an interface **consumers implement** | No |
 | Adding a member to an interface **only Dridha implements** | Yes |
 
-To make the last two rows checkable, every exported interface and type is tagged in its doc comment as either `@consumerImplements` or `@dridhaImplements`. Untagged public interfaces fail the API check.
+**Optional parameters.** Adding an optional parameter can still break a consumer who passes the function as a callback (for example `items.map(format)` passes an index as the second argument). So public functions that may need to grow take an options object as their last parameter, and new behaviour is added as a new option key, not a new positional parameter.
+
+To make the interface rows checkable, every exported interface and type is tagged in its doc comment as either `@consumerImplements` or `@dridhaImplements`. Untagged public interfaces fail the API check.
 
 **Open unions.** Union types that Dridha *returns* (statuses, kinds, event types) are documented as open from 1.0: consumers must handle an unknown value, and new members may be added. Their TypeScript form includes `(string & {})` where needed so exhaustive `switch` statements don't silently become wrong. Unions Dridha *accepts* may only grow.
 
@@ -86,8 +89,9 @@ An edition is an opt-in set of *compile-time* defaults: `dridha.config.ts: { edi
 
 The contract can't keep a platform alive after its own maintainers drop it. The rules:
 
-- Dridha supports every Node.js release line that is in active or maintenance LTS, and the two latest TypeScript minor versions of each supported major.
-- A platform version is dropped only after its own end of life, in a minor release, announced at least 6 months ahead.
+- **Node.js:** every release line in active or maintenance LTS is supported. A line is dropped only after its own end of life, in a minor release, announced at least 6 months ahead.
+- **TypeScript:** TypeScript minors have no end-of-life dates, so a time window is used instead. Each TypeScript minor is supported for at least 12 months after the next minor is released, and dropping one is announced at least 6 months ahead.
+- **Browsers:** a browser baseline is fixed per edition and documented; it only moves forward with an announcement at least 6 months ahead.
 - Dropping a platform must never require a code change from consumers on a supported platform.
 
 ### 7. Security exception
@@ -119,7 +123,7 @@ This RFC adds no runtime API. It adds:
 
 - `dridha.config.ts` key `edition: number` (default `2026`).
 - The doc tags `@consumerImplements` and `@dridhaImplements` on public types.
-- The error-code format `DR` + 4 digits; the first two digits name the package area.
+- The error-code format `DR` + 4 digits. The first two digits name the **RFC area** that defines the error (`01` this RFC, `02` reactivity, `03` components, and so on); the last two number errors within it. Codes are never reused.
 
 ## Behaviour guarantees
 
@@ -138,5 +142,5 @@ This RFC adds no runtime API. It adds:
 ## Unresolved questions
 
 1. Should the API report check be api-extractor or Dridha's own Oxc-based diff? Decided in the E0.5 spike.
-2. Exact platform window: is "active and maintenance Node LTS, two latest TS minors" right? Recommendation: yes, revisit before 1.0.
-3. Error-code ranges per package: to be fixed when the first packages define their errors.
+2. Exact platform windows (section 6): are 12 months per TypeScript minor and 6 months' notice right? Recommendation: yes, revisit before 1.0.
+3. Error codes are grouped by RFC area. Areas for future RFCs (sanitizer, Python, AG-UI) are assigned when those RFCs are written.

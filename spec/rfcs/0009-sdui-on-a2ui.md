@@ -34,6 +34,7 @@ Each Dridha component that should be available to servers and agents has a manif
 - **`catalogId`** is an identifier string, not a URL that must resolve (the spec says so explicitly). Dridha requires it to be set in `dridha.config.ts`; there is no default, so two apps never collide by accident.
 - **Component schemas** come from the manifest's inputs (types, defaults, required), models (two-way properties), outputs (actions) and slots (children).
 - **`instructions`** come from the manifest's description and usage notes, for LLM prompts.
+- **One catalog per app, including the basics.** A2UI resolves each component and function against one catalog (the surface's `catalogId`, or a per-component `@catalogId`), with no automatic fallback between catalogs. So the generated app catalog **includes** the Basic Catalog's component and function definitions it uses, copied unchanged under their own names, next to the app's components and Dridha's functions. A surface built for the app then needs only the app's `catalogId`. Payloads that use the Basic Catalog's own `catalogId` still render, because `@dridha/a2ui` registers the Basic Catalog too.
 
 ### 3. `catalogName` rules
 
@@ -41,6 +42,7 @@ A2UI requires component names, function names and property names to be Unicode i
 
 - Every manifest declares a permanent `catalogName`, in PascalCase (`UserCard`), separate from its selector.
 - `catalogName` must match the UAX #31 pattern and must be unique in the catalog. Both are checked at build time (`DR0901`, `DR0902`).
+- `Surface` is reserved by A2UI for the surface container (`a2ui_protocol.md` section "Reserved Component Names"), so it can't be a `catalogName` (`DR0903`).
 - Property names are the input names (already valid JavaScript identifiers; checked against the same pattern).
 - A `catalogName` is part of the contract for that catalog: it can't be renamed or removed, only deprecated (section 7).
 
@@ -58,14 +60,14 @@ Everything is an A2UI `FunctionCall` object. There is no expression string parse
 
 ### 5. Extensions: `dridha_*`
 
-A2UI v1.0 has an `extensions` map for non-visual metadata, at surface level (`metadata.extensions`), component level (`@metadata.extensions`), catalog level (`metadata.extensions`) and action level. Keys must be UAX #31 identifiers, keys starting with `a2ui_` are reserved, and conformant renderers must ignore extension keys they don't recognise.
+A2UI v1.0 has an `extensions` map for non-visual metadata in five places: surface metadata (`createSurface.metadata.extensions`), component instances (`@metadata.extensions`), the catalog (`metadata.extensions`), component definitions inside the catalog, and actions sent from the renderer. Keys must be UAX #31 identifiers, keys starting with `a2ui_` are reserved, and conformant renderers must ignore extension keys they don't recognise.
 
 Dridha uses keys prefixed `dridha_`:
 
 | Key | Level | Meaning |
 |---|---|---|
-| `dridha_hydrate` | component | `"load"`, `"visible"`, `"idle"` or `"interaction"`: when this node's island hydrates after SSR ([RFC 0006](0006-islands-and-serialisation.md)). Default `"load"`. |
-| `dridha_static` | component | `true`: render on the server only, even if the component is interactive (for previews). |
+| `dridha_hydrate` | component | `"immediate"`, `"visible"`, `"idle"` or `"interaction"`: when this node's island hydrates after SSR, using the same names as `@defer (hydrate on …)` ([RFC 0006](0006-islands-and-serialisation.md)). Default `"immediate"`. |
+| `dridha_static` | component | `true`: render on the server only, even if the component is interactive. For previews and screenshots of server-driven UI; there's deliberately no equivalent component option, because a hand-written interactive component that never hydrates would be a bug. |
 
 Extension keys are additive like the rest of the contract. Other renderers ignore them, so payloads stay portable.
 
@@ -84,18 +86,21 @@ return surface('home', appCatalog)
     // Button and Text are Basic Catalog components; Button takes a single `child`.
     Button({ child: Text({ text: 'Add' }), action: { functionCall: call('cart_add', { itemId: path('/item/id'), qty: 1 }) } }),
   ]))
-  .withData({ session: { user: { name: 'Ada' } }, item: { id: 'sku_1', stock: 3 } });
+  .withData({ session: { user: { name: 'Ada' } }, item: { id: 'sku_1', stock: 3 } })
+  .build();          // → the createSurface message as a plain JSON object
 ```
 
 - Output is a single `createSurface` message carrying `components` and `dataModel` (A2UI v1.0 allows both in one message).
 - IDs: the root gets `"root"`; other nodes get deterministic IDs from their tree position, or an explicit `id`. `flatten({ prefix })` namespaces a fragment's IDs so fragments can be combined.
 - Builders validate props against the catalog types at compile time (TypeScript) and at runtime (dev mode).
+- `call(name, args, { catalogId })` sets a function call's own `catalogId` when it must resolve against a different catalog than the surface's.
 - Validation uses `@a2ui/web_core`; Dridha doesn't fork it. Errors use A2UI's standard codes so LLM generate-validate-retry loops work unchanged.
 
 ### 7. Catalog contract
 
 - Dridha catalogs are additive-only: components, functions and properties may be added, never removed or renamed.
-- Retired items use A2UI's own annotations: `deprecated: true` with an optional `x-deprecated-reason` on components, functions or properties. Deprecated items keep rendering.
+- Retired items use A2UI's own annotations: `deprecated: true` with an optional `x-deprecated-reason`. Deprecated items keep rendering.
+- **Known upstream gap:** the A2UI v1.0 spec text allows these annotations on components, functions and properties, but `catalog_definition.json` doesn't: its `FunctionDefinition` sets `unevaluatedProperties: false` and declares neither key, so a deprecated *function* fails schema validation. Until A2UI fixes the schema, Dridha deprecates components and properties only, and reports the gap upstream.
 - Golden payloads for each published catalog version are kept in `contract/` and must render identically in every later release.
 
 ### 8. Text areas
@@ -113,10 +118,23 @@ From `@dridha/schema` and `@dridha/schema/server`:
 ```ts
 function surface(surfaceId: string, catalog: Catalog): SurfaceBuilder;
 function path(pointer: string): DynamicPath;
-function call(name: string, args?: Record<string, unknown>): FunctionCallValue;
+function call(name: string, args?: Record<string, unknown>, options?: { catalogId?: string }): FunctionCallValue;
 function flatten(node: NodeBuilder, options?: { prefix?: string }): A2uiComponent[];
-function validate(message: unknown, catalogs: Catalog[]): ValidationResult;
+function validate(message: unknown, catalogs: readonly Catalog[]): SchemaValidationResult;
+
+interface SurfaceBuilder {                                       // @dridhaImplements
+  root(node: NodeBuilder): SurfaceBuilder;
+  withData(data: unknown): SurfaceBuilder;
+  build(): A2uiMessage;
+}
+interface Catalog { readonly catalogId: string }                 // @dridhaImplements (opaque)
+interface SchemaValidationResult {                               // @dridhaImplements
+  readonly valid: boolean;
+  readonly errors: readonly { code: string; surfaceId?: string; path?: string; message: string }[];
+}
 ```
+
+`SchemaValidationResult` is named so it doesn't clash with A2UI's own `ValidationResult` (the result of `@checks`).
 
 Registry and config:
 
@@ -129,13 +147,14 @@ Catalog additions: properties `visible`, `disabled`; functions `eq`, `ne`, `lt`,
 ## Behaviour guarantees
 
 1. S1: A generated catalog validates against A2UI v1.0's `catalog_definition.json` and uses only allowed root keys.
-2. S2: A `catalogName` that isn't a UAX #31 identifier fails the build with `DR0901`.
+2. S2: A `catalogName` that isn't a UAX #31 identifier fails the build with `DR0901`; `Surface` fails with `DR0903`.
 3. S3: `visible: false` renders nothing and takes no layout space.
 4. S4: Comparison functions follow section 4 exactly, including `false` for mixed types.
 5. S5: A payload with unknown extension keys renders without error.
 6. S6: Builder output for the same input is byte-identical across runs.
 7. S7: Golden payloads for a published catalog keep rendering identically in later releases.
 8. S8: A deprecated catalog item keeps rendering.
+9. S9: A surface built for the app catalog renders Basic Catalog components without a separate `@catalogId`.
 
 ## Alternatives considered
 

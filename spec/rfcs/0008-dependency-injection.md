@@ -38,7 +38,16 @@ provide(Logger, { existing: OtherLoggerToken })
 
 - `{ value }` provides a fixed value. `{ factory }` runs once per injector that provides it, on first use, inside an injection context (so it may call `inject()`). `{ existing }` aliases another token.
 - A factory may register cleanup with `onCleanup()`; it runs when its injector is destroyed.
-- Providers are given to `createApp({ providers })`, to route definitions, to `component({ providers })`, to `<dr-surface [providers]>`, and to `renderToStream()` for per-request values.
+- Providers are given to `createApp(root, { providers })`, to route definitions, to `component({ providers })`, to `<dr-surface [providers]>`, and to `renderToStream(app, request, { providers })` for per-request values.
+
+### 2a. Creating, mounting and hydrating an app
+
+`createApp(root, { providers })` creates the app injector and returns an `App`:
+
+- `app.mount(target)` renders the root component into `target` (an element) on the client.
+- `app.hydrate(target?)` adopts server-rendered HTML instead, hydrating its islands ([RFC 0006](0006-islands-and-serialisation.md)). `target` defaults to `document.body`.
+- `app.destroy()` destroys the whole tree and the app injector.
+- On the server, the same `App` is passed to `renderToStream()`, which creates a request injector under the app injector for each call.
 
 ### 3. Hierarchy and lookup
 
@@ -63,6 +72,7 @@ platform  (process; server only, for truly global services)
 
 - a component's `setup()`;
 - a provider factory;
+- an `onServer` hook, including after an `await` inside it (its context is captured when it starts, [RFC 0006](0006-islands-and-serialisation.md) section 7);
 - `runInInjectionContext(injector, fn)`.
 
 Anywhere else, it throws `DR0803`. This keeps dependencies visible at creation time and makes injection work the same in compiled and uncompiled code.
@@ -97,11 +107,17 @@ function provide<T>(token: Token<T>, provider: { value: T } | { factory: () => T
 function inject<T>(token: Token<T>): T;
 function inject<T>(token: Token<T>, options: { optional: true; self?: boolean; skipSelf?: boolean }): T | undefined;
 function runInInjectionContext<R>(injector: Injector, fn: () => R): R;
-function createApp(root: Component<object>, options?: { providers?: Provider[] }): App;
+function createApp(root: Component<object>, options?: { providers?: readonly Provider[] }): App;
 
 interface Token<T> { readonly description: string }            // @dridhaImplements
 interface Provider {}                                            // @dridhaImplements (opaque)
 interface Injector { get<T>(token: Token<T>): T }                // @dridhaImplements
+interface App {                                                 // @dridhaImplements
+  mount(target: Element): void;
+  hydrate(target?: Element): void;
+  destroy(): void;
+  readonly injector: Injector;
+}
 ```
 
 ## Behaviour guarantees
@@ -125,4 +141,4 @@ interface Injector { get<T>(token: Token<T>): T }                // @dridhaImple
 
 1. Should the platform injector exist in v1? Recommendation: yes, but undocumented for apps until a real need appears.
 2. Multi-providers (several values for one token, such as plugins). Recommendation: add `provide(token, { multi: … })` later as an additive option if needed; not in v1.
-3. Name of `createApp`: it also appears in other frameworks. Recommendation: keep; it describes what it does.
+3. Name of `createApp`: it also appears in other frameworks. Recommendation: keep; it describes what it does, and section 2a now defines its `App` result.

@@ -54,26 +54,31 @@ Dridha declares one layer order for every app:
 ### 3. Design tokens
 
 - Tokens are CSS custom properties with the `--dr-` prefix: `--dr-color-primary`, `--dr-space-md`, `--dr-radius-sm`, `--dr-font-body`.
-- A typed `tokens.ts` describes them, so `token('color.primary')` type-checks and returns `var(--dr-color-primary)`.
-- `provideTheme(theme)` writes a theme object as custom properties in `dr.tokens`, scoped to the injector's subtree (`:root` at app level, the host element of a component that provides it). Themes can be swapped at runtime.
+- A typed `tokens.ts` describes them, so `cssVar('color.primary')` type-checks and returns `var(--dr-color-primary)`. (Named `cssVar`, not `token`, because `token()` is the DI function in [RFC 0008](0008-dependency-injection.md).)
+- `provideTheme(theme)` writes a theme as custom properties in `dr.tokens`, scoped to the injector's subtree (`:root` at app level, the host element of a component that provides it).
+- `theme` may be a plain `Theme` or a `Readable<Theme>`. Passing a `state` makes the theme switchable at runtime: setting it rewrites the custom properties, and components restyle through CSS without re-rendering.
+- `Theme` is a partial, nested object of token values (`{ color: { primary: '#0a58ca' }, space: { md: '12px' } }`); unknown keys are a type error. `TokenName` is the union of dotted token paths (`'color.primary' | 'space.md' | …`).
 - Dridha's reference components read only tokens for colours, spacing, radius and type, never hard-coded values, so a theme restyles them completely (the plan's level 1 customisation).
 
 ### 4. Third-party CSS: `provideStyles()`
 
 ```ts
 provideStyles(tailwind({ config }), { layer: 'vendor', scope: 'app' });
-provideStyles(bootstrap(), { layer: 'vendor', scope: ['dr-legacy-*'] });
+provideStyles(bootstrap(), { layer: 'vendor', scope: ['dr-legacy-table', 'dr-legacy-form'] });
 ```
 
 - A style provider is an adapter that returns CSS text or a URL, plus optional setup.
 - `layer` is `'reset'` or `'vendor'`. Third-party CSS can't be placed above components.
-- `scope: 'app'` applies it to the whole page. `scope: [...selectors]` limits it to those hosts: the compiler or adapter prefixes every selector with `:where(<scope list>)`, which adds no specificity. A component can also opt in or out with `styles: { vendor: false }`.
+- `scope: 'app'` applies it to the whole page. A component can opt out of app-scoped vendor CSS with the component option `vendorStyles: false` ([RFC 0003](0003-components-and-lifecycle.md)).
+- `scope: [...]` lists **exact host selectors** (tag names or other valid selectors). CSS has no wildcard tag names, so patterns like `dr-legacy-*` are not supported; a typo or pattern fails the build (`DR0701`). Each vendor rule is rewritten so it only matches inside those hosts: `.btn` becomes `:where(dr-legacy-table, dr-legacy-form) .btn`, which adds no specificity.
+- **Limits of scoped vendor CSS** (documented): rules on `html`, `body` and `:root` are dropped, because they can't be scoped to a host; and the rules also reach other components nested *inside* a scoped host. Use `encapsulation: 'shadow'` on a component when vendor CSS must not reach it at all.
 - Adapters for Tailwind and Bootstrap ship in `@dridha/styles` in Phase 2. They're adapters, not dependencies: the consumer installs the library.
 
 ### 5. SSR
 
 - Styles used by the components rendered in a response are collected during SSR.
 - The layer declaration, tokens and styles for the first screen are inlined in the head. Styles for components in later streamed chunks are sent with those chunks, before their HTML.
+- Inlined `<style>` elements carry the CSP nonce when one is provided ([RFC 0006](0006-islands-and-serialisation.md) section 6). With `inlineStyles: false`, styles are linked as external stylesheets instead.
 - Each stylesheet is sent once per page; the client runtime registers what the server already sent so it doesn't add it again.
 
 ### 6. Preprocessors
@@ -85,8 +90,11 @@ provideStyles(bootstrap(), { layer: 'vendor', scope: ['dr-legacy-*'] });
 From `@dridha/ui`:
 
 ```ts
-function provideTheme(theme: Theme): Provider;
-function token(name: TokenName): string;                      // returns 'var(--dr-…)'
+function provideTheme(theme: Theme | Readable<Theme>): Provider;
+function cssVar(name: TokenName): string;                      // returns 'var(--dr-…)'
+type Theme = DeepPartial<TokenValues>;                          // TokenValues: the nested token tree from tokens.ts
+type TokenName = DottedPaths<TokenValues>;
+// DeepPartial and DottedPaths are internal helper types; only Theme and TokenName are public names.
 ```
 
 From `@dridha/styles`:
@@ -98,7 +106,7 @@ function tailwind(options?: object): StyleAdapter;
 function bootstrap(options?: object): StyleAdapter;
 ```
 
-Component options `encapsulation` and `styles` (RFC 0003). Layer names `dr.reset`, `dr.vendor`, `dr.tokens`, `dr.components`. Token prefix `--dr-`.
+Component options `encapsulation`, `styles` and `vendorStyles` (RFC 0003). Layer names `dr.reset`, `dr.vendor`, `dr.tokens`, `dr.components`. Token prefix `--dr-`.
 
 ## Behaviour guarantees
 
@@ -106,8 +114,8 @@ Component options `encapsulation` and `styles` (RFC 0003). Layer names `dr.reset
 2. Y2: The scope ID is identical on server and client and across rebuilds of unchanged source.
 3. Y3: Unlayered app CSS overrides component styles of higher specificity.
 4. Y4: Component styles override `dr.vendor` styles of higher specificity.
-5. Y5: A vendor stylesheet with `scope: ['x-*']` doesn't affect elements outside those hosts.
-6. Y6: Changing the theme at runtime updates token values without re-rendering components.
+5. Y5: A vendor stylesheet with `scope: ['x-legacy']` doesn't affect elements outside `x-legacy` hosts; a wildcard pattern fails the build with `DR0701`.
+6. Y6: Setting the `state` passed to `provideTheme` updates the custom properties without re-rendering components.
 7. Y7: SSR sends each stylesheet once per page, before the HTML that needs it.
 
 ## Alternatives considered
@@ -119,6 +127,6 @@ Component options `encapsulation` and `styles` (RFC 0003). Layer names `dr.reset
 
 ## Unresolved questions
 
-1. Browser support for native `@scope` and whether Dridha should use it for emulated scoping instead of attribute rewriting. Not verified for this RFC; check in Phase 2. Recommendation: attribute rewriting in v1.
+1. Native `@scope` instead of attribute rewriting, and for limiting vendor CSS more tightly (`@scope (host) to ([data-dr-s])`). Its browser support isn't verified for this RFC (a reviewer reported it as Baseline; check before deciding). Recommendation: attribute rewriting in v1, revisit `@scope` for vendor CSS in Phase 2.
 2. Support `:host(...)` and `:host-context(...)` in emulated mode? Recommendation: `:host(...)` yes, `:host-context` no.
 3. Should `dr.reset` ship a default reset? Recommendation: no default; offer one opt-in.

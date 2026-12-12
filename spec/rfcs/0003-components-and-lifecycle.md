@@ -45,6 +45,7 @@ Options:
 | `styles` | no | A path, or an array of paths, relative to the `.ts` file. Or inline `` css`…` ``. |
 | `setup` | no | Runs once per instance. Defaults to returning `{}`. |
 | `encapsulation` | no | `'emulated'` (default), `'shadow'` or `'global'` ([RFC 0007](0007-styling-and-layers.md)). |
+| `vendorStyles` | no | `false` opts this component out of vendor CSS scoped to the app ([RFC 0007](0007-styling-and-layers.md) section 4). Default `true`. |
 | `hydrate` | no | `true` forces the component to be an island ([RFC 0006](0006-islands-and-serialisation.md)). |
 | `providers` | no | DI providers for this component and its children ([RFC 0008](0008-dependency-injection.md)). |
 
@@ -59,19 +60,20 @@ The host gets no default styles; it behaves like any unknown inline element. Com
 - `setup()` runs **once per instance**, synchronously, and untracked. Reads inside it don't subscribe the component to anything.
 - It must return a plain object (or nothing). The returned object is the **template context**: the template can use only these names, plus template locals.
 - It must not be `async`. Asynchronous work goes into `resource()` or `onServer`.
-- `inject()`, `on()`, lifecycle hooks, `input()`, `model()`, `output()` and `ref()` may only be called **synchronously inside `setup()`**. Calling them anywhere else throws `DR0301` in dev mode.
+- `input()`, `model()`, `output()`, `ref()`, `onServer()`, `onMount()` and `onDestroy()` may only be called **synchronously inside `setup()`**. Calling them anywhere else throws `DR0301` in dev mode.
+- Other functions have their own, wider rules: `on()` needs an owner ([RFC 0002](0002-reactivity.md) section 6, `DR0203`), `inject()` needs an injection context ([RFC 0008](0008-dependency-injection.md) section 4, `DR0803`), and `onCleanup()` needs an owner (`setup()`, an `on()` handler, `onMount`, or a provider factory).
 
 ### 4. Inputs, models, outputs and refs are named by their return key
 
 `input()`, `model()`, `output()` and `ref()` create markers. Their public name is **the key under which `setup()` returns them**.
 
 - `return { user }` makes an input named `user`, bound in a parent template as `[user]="…"`.
-- An input, model or output that isn't returned throws `DR0302` in dev mode, because nobody could bind it.
+- An input, model, output or ref that isn't returned throws `DR0302` in dev mode, because nobody could bind it.
 - `input('label', …)`-style string names are not used. One name, in one place.
-- `input<T>(defaultValue?)` reads as `user()`. `input.required<T>()` must be bound; a missing required input throws `DR0303` when the parent renders. Optional `transform` converts the bound value.
-- `model<T>(defaultValue?)` is a writable input for two-way binding. Writing it with `.set()` updates the local value and emits `<name>Change` to the parent ([RFC 0004](0004-template-syntax.md) section 4).
+- `input<T>()` with no default reads as `T | undefined`; `input<T>(defaultValue)` reads as `T`. `input.required<T>()` must be bound and reads as `T`; a missing required input throws `DR0303` when the parent renders. An optional `transform` converts the bound value.
+- `model<T>()` / `model<T>(defaultValue)` / `model.required<T>()` follow the same typing rules. A model is a writable input for two-way binding. Writing it with `.set()` updates the local value and emits `<name>Change` to the parent ([RFC 0004](0004-template-syntax.md) section 4).
 - `output<T>()` returns an emitter. `selected.emit(user)` calls the parent's `(selected)` handler synchronously, with `$event` set to `user`.
-- `ref<T>()` is a `Readable<T | undefined>`. The template binds an element to it with `#nameEl`. It's `undefined` during SSR and is set before `onMount` runs.
+- `ref<T>()` is a `Readable<T | undefined>`. The template binds an element to it with `#nameEl`. It's `undefined` during SSR and is set before `onMount` runs. For an element, `T` is the element type. For a component, use `ref<typeof UserCard>()`: the ref then holds a `ComponentRef<C>`, which gives the component's host element and its returned context `C`.
 
 The compiler reads the return statement syntactically to extract inputs and outputs for the manifest. When the return isn't an object literal, extraction falls back to runtime introspection of the returned object.
 
@@ -88,7 +90,7 @@ The compiler reads the return statement syntactically to extract inputs and outp
 
 1. Parent creates the child's injector and resolves its inputs.
 2. `setup()` runs.
-3. The template renders and children are created (each child does steps 1–5 before the parent continues).
+3. The template renders and children are created (each child does steps 1–4 before the parent continues).
 4. Refs are assigned.
 5. After the whole tree is inserted into the document, `onMount` hooks run, **children before parents**.
 
@@ -112,11 +114,11 @@ From `@dridha/ui`:
 
 ```ts
 function component<C extends object>(options: ComponentOptions<C>): Component<C>;
-function input<T>(defaultValue?: T, options?: { transform?: (v: unknown) => T }): Input<T>;
-namespace input { function required<T>(options?: { transform?: (v: unknown) => T }): Input<T> }
-function model<T>(defaultValue?: T): Model<T>;
+const input: InputFn;
+const model: ModelFn;
 function output<T = void>(): Output<T>;
-function ref<T extends Element | Component<any>>(): Readable<T | undefined>;
+function ref<T extends Element>(): Readable<T | undefined>;
+function ref<T extends Component<object>>(): Readable<ComponentRef<ContextOf<T>> | undefined>;
 function onServer(fn: () => void | Promise<void>): void;
 function onMount(fn: () => void | (() => void)): void;
 function onDestroy(fn: () => void): void;
@@ -125,12 +127,37 @@ function html(strings: TemplateStringsArray, ...values: never[]): InlineTemplate
 function css(strings: TemplateStringsArray, ...values: never[]): InlineStyles;
 function provideErrorHandler(handler: (error: unknown, context: { componentPath: string[] }) => void): Provider;
 
+interface InputFn {                                             // @dridhaImplements
+  <T>(): Input<T | undefined>;
+  <T>(defaultValue: T, options?: { transform?: (v: unknown) => T }): Input<T>;
+  required<T>(options?: { transform?: (v: unknown) => T }): Input<T>;
+}
+interface ModelFn {                                             // @dridhaImplements
+  <T>(): Model<T | undefined>;
+  <T>(defaultValue: T): Model<T>;
+  required<T>(): Model<T>;
+}
+interface ComponentOptions<C extends object> {                  // @consumerImplements (passed in by consumers; Dridha only adds optional keys)
+  selector: string;
+  template: string | InlineTemplate;
+  styles?: string | readonly string[] | InlineStyles;
+  setup?: () => C | void;
+  encapsulation?: 'emulated' | 'shadow' | 'global';
+  vendorStyles?: boolean;
+  hydrate?: boolean;
+  providers?: readonly Provider[];
+}
+interface Component<C extends object> { readonly selector: string }   // @dridhaImplements (opaque)
+interface ComponentRef<C extends object> { readonly host: HTMLElement; readonly context: C }   // @dridhaImplements
+type ContextOf<T> = T extends Component<infer C> ? C : never;
+interface InlineTemplate { readonly source: string }            // @dridhaImplements (created only by html``)
+interface InlineStyles { readonly source: string }              // @dridhaImplements (created only by css``)
 interface Input<T> extends Readable<T> {}                       // @dridhaImplements
 interface Model<T> extends State<T> {}                          // @dridhaImplements
-interface Output<T> { emit(value: T): void }                    // @dridhaImplements
+interface Output<T> extends Subscribable<T> { emit(value: T): void }   // @dridhaImplements
 ```
 
-`html` and `css` take no interpolations; templates and styles are static text.
+`html` and `css` take no interpolations; templates and styles are static text. `input` and `model` are callable objects rather than function-plus-namespace merges, so they compile to plain JavaScript and tree-shake cleanly.
 
 ## Behaviour guarantees
 
@@ -143,7 +170,7 @@ interface Output<T> { emit(value: T): void }                    // @dridhaImplem
 7. P7: `onMount` runs children-first, after insertion into the document; for islands, after hydration.
 8. P8: On destroy, cleanups run in reverse registration order, then `onDestroy`, children before parents.
 9. P9: `onServer` runs only on the server and is awaited before the component's HTML is flushed.
-10. P10: Hook calls outside synchronous `setup()` throw `DR0301` in dev mode.
+10. P10: `input`, `model`, `output`, `ref`, `onServer`, `onMount` and `onDestroy` called outside synchronous `setup()` throw `DR0301` in dev mode.
 11. P11: An error in one component's `setup()` doesn't stop its siblings from rendering.
 
 ## Alternatives considered

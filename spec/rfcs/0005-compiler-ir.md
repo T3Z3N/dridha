@@ -76,7 +76,7 @@ The IR is internal (`@dridha/core-internal`) and not part of the contract. It ma
 
 - Each block becomes a function that writes string chunks to a `WritableStream`-compatible writer.
 - Static skeletons are written as-is (they're escaped at compile time). Dynamic text and attribute values go through one escaping function. `[html]` writes the sanitized, serialised trusted value.
-- Island boundaries, hydration markers and the state payload are written as defined in RFC 0006.
+- Island boundaries, hydration markers and the state payload are written as defined in RFC 0006. Inside RCDATA and RAWTEXT elements (`<textarea>`, `<title>`), where comments would show as text, no markers are written: the element's whole content is one binding, set as `value` or `textContent` on hydration.
 - `onServer` hooks and `resource` loads are awaited at component and `@defer` boundaries; everything before a pending boundary is flushed first.
 - The SSR backend uses only Web Streams, so it runs on Node and Web-standard edge runtimes.
 
@@ -115,7 +115,7 @@ From `@dridha/compiler`:
 
 ```ts
 function dridha(options?: DridhaVitePluginOptions): VitePlugin;          // Vite plugin
-function compile(source: string, options: { filename: string; target: 'dom' | 'ssr' }): { code: string; map: SourceMap; diagnostics: Diagnostic[] };
+function compile(source: string, options: { filename: string; target: 'dom' | 'ssr'; dev?: boolean; edition?: number }): { code: string; map: SourceMap; diagnostics: Diagnostic[] };
 ```
 
 `@dridha/compiler/register`: a Node module loader hook, enabled with `node --import @dridha/compiler/register`.
@@ -124,7 +124,7 @@ The IR, the backends' generated code and the interpreter's internals are not pub
 
 ## Behaviour guarantees
 
-1. X1: For every template fixture, the DOM backend, the interpreter and the SSR backend (after parsing its HTML) produce the same DOM.
+1. X1: For every template fixture, the DOM backend, the interpreter and the SSR backend (after parsing its HTML and removing Dridha's hydration markers) produce the same DOM.
 2. X2: Compiling the same input twice gives byte-identical output.
 3. X3: Lowered calls behave exactly like the runtime exports (the two-mode contract suite).
 4. X4: An unresolvable Dridha call is left unchanged and still works.
@@ -141,5 +141,5 @@ The IR, the backends' generated code and the interpreter's internals are not pub
 ## Unresolved questions
 
 1. Should the template parser itself be shared with `@dridha/sanitize`'s server HTML parser? Recommendation: decide in the sanitizer RFC (E0.6); they have different goals (templates vs untrusted input).
-2. Comment or text-node anchors for control-flow blocks? Recommendation: empty text nodes on the client, comments in SSR output (text nodes don't survive HTML parsing). Confirm in Phase 2.
+2. Comment or text-node anchors for control-flow blocks? Recommendation: empty text nodes on the client, comments in SSR output (text nodes don't survive HTML parsing), and no anchors inside RCDATA/RAWTEXT elements (section 4). Confirm in Phase 2.
 3. Interpreter size budget. Recommendation: under 6 kB min+gzip, checked by the bundle budget.
