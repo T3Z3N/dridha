@@ -1,0 +1,8 @@
+{
+  "name": "@dridha/contract-app-empty",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Golden app: the empty app. Frozen: never edit, add a new golden app instead.",
+  "license": "Apache-2.0",
+  "type": "module"
+}

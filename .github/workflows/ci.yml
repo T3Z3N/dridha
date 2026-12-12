@@ -49,8 +49,15 @@ jobs:
       - name: Type check
         run: pnpm typecheck
 
+      # Includes the contract suite in both modes (uncompiled and compiled).
       - name: Test
         run: pnpm test
+
+      - name: RFCs are well formed
+        run: pnpm rfcs:check
+
+      - name: Contract specs, coverage and golden-app lock
+        run: pnpm contract:check
 
       - name: Build
         run: pnpm build

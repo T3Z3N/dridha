@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "apps": {
+    "empty": "sha256:c645c17f9bc47c68a446bdd8025d33a0fded65c083924502973b0087ae13bead"
+  },
+  "guarantees": {}
+}
