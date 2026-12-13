@@ -6,19 +6,21 @@ Executable side of the Dridha Contract (RFC 0001). Not published.
 |---|---|
 | `behaviour/` | Contract tests, one file per behaviour spec in `spec/behaviour/` |
 | `apps/` | Golden apps, frozen once added |
-| `harness/` | Mode handling, `guarantee()`, and the compiler stand-in |
+| `harness/` | Mode and engine handling, `guarantee()`, and the compiler stand-in |
 | `contract.lock.json` | Hashes of the golden apps and of every stable guarantee |
 
-## Two contract modes
+## Modes × engines
 
-`pnpm --filter @dridha/contract test` runs every file twice, as two Vitest projects:
+`pnpm --filter @dridha/contract test` runs every file once per **mode** and **engine**, as Vitest projects named `<mode>-<engine>` (today `uncompiled-reference` and `compiled-reference`).
+
+Modes:
 
 - `uncompiled`: plain TS, runtime packages only.
 - `compiled`: the same files through the Dridha compiler. Until `@dridha/compiler` exists, `harness/compiler-stub.ts` stands in for it. It keeps behaviour unchanged and records which modules it transformed, so tests can prove the mode is real.
 
-A test reads its mode with `contractMode()`. It throws outside the two projects, so contract tests can't run in an unknown mode by accident.
+Engines: one project per engine registered in `ENGINES` (`@dridha/core-internal`). `harness/setup.ts` installs the project's engine before any test module runs. Today only the `reference` engine exists, and it is a stub whose operations throw until Phase 1. When E1.5 registers `optimised`, its projects appear with no harness change (RFC 0001, C3).
 
-From Phase 1 a second dimension is added: the reference and optimised engines (E0.4).
+A test reads its mode with `contractMode()` and its engine with `contractEngine()`. Both throw outside the contract projects, so contract tests can't run in an unknown mode or engine by accident.
 
 ## Checks
 

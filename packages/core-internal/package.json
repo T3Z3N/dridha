@@ -1,0 +1,45 @@
+{
+  "name": "@dridha/core-internal",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Dridha engine interface and engines. Internal: not part of the Dridha Contract, may change in any release.",
+  "license": "Apache-2.0",
+  "author": "Tezendra Dahal",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/T3Z3N/dridha.git",
+    "directory": "packages/core-internal"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "@dridha/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./conformance": {
+      "@dridha/source": "./src/conformance.ts",
+      "types": "./dist/conformance.d.ts",
+      "import": "./dist/conformance.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "LICENSE", "NOTICE"],
+  "sideEffects": false,
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "vitest": "^5.1.2"
+  },
+  "peerDependenciesMeta": {
+    "vitest": { "optional": true }
+  }
+}
