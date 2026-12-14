@@ -218,6 +218,9 @@ importers:
 
   contract:
     devDependencies:
+      '@dridha/core-internal':
+        specifier: workspace:*
+        version: link:../packages/core-internal
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -232,6 +235,18 @@ importers:
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(yaml@2.9.1))
 
   contract/apps/empty: {}
+
+  packages/core-internal:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(yaml@2.9.1))
 
   packages/ui:
     devDependencies:

@@ -10,6 +10,7 @@
 | Package | Status |
 |---|---|
 | [`@dridha/ui`](packages/ui) | Placeholder |
+| [`@dridha/core-internal`](packages/core-internal) | Internal, not published: engine interface and a stub reference engine |
 
 ## Contributing
 

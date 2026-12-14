@@ -3,7 +3,18 @@
   "compilerOptions": {
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ],
+    "customConditions": [
+      "@dridha/source"
+    ]
   },
-  "include": ["harness", "behaviour", "apps/*/src", "apps/*/test", "vitest.config.ts"]
+  "include": [
+    "harness",
+    "behaviour",
+    "apps/*/src",
+    "apps/*/test",
+    "vitest.config.ts"
+  ]
 }
